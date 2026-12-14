@@ -28,7 +28,7 @@ class ApiTests(unittest.TestCase):
         os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
 
     def test_empty_before_first_sync(self):
-        self.assertTrue(api.keyring_in_use())
+        self.assertIsNone(api.keyring_in_use())  # no key yet
         self.assertEqual(api.credentials(), [])
         self.assertEqual(api.aliases(), [])
         self.assertIsNone(api.account())
@@ -73,9 +73,10 @@ class ApiTests(unittest.TestCase):
         from icp.auth import session
 
         session.save({"username": "me@icloud.com", "logged_in_at": 100,
-                      "octagon": {"peer_id": "p"},
+                      "octagon": {"peer_id": "p", "joined": True},
                       "app_tokens": {"com.apple.gs.icloud.auth": {"expiry": 5_000}}})
         self.assertEqual(api.account(), api.Account("me@icloud.com", 100.0, True, 5.0))
+        self.assertTrue(api.keyring_in_use() is False)  # CI has no Secret Service: key file
         self.assertTrue(api.sync_status().signed_in)
 
     def test_sync_status_matches_cli_json(self):
@@ -95,20 +96,28 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(data["last_error"], "boom")
 
     def test_sync_command(self):
-        self.assertEqual(api.sync_command(), [sys.executable, "-m", "icp", "sync"])
-        self.assertEqual(api.sync_command(force=True, background=True, anisette="http://a"),
+        self.assertEqual(api.sync_command(), [sys.executable, "-m", "icp", "sync", "--background"])
+        self.assertEqual(api.sync_command(force=True, background=False, anisette="http://a"),
                          [sys.executable, "-m", "icp", "--anisette", "http://a", "sync",
-                          "--force", "--background"])
+                          "--force"])
+
+    def test_sync_not_signed_in(self):
+        r = api.sync()
+        self.assertFalse(r.ok)
+        self.assertEqual((r.code, r.message), (1, "not signed in - run: icp login"))
 
     def test_sync_reports_skip(self):
-        done = subprocess.CompletedProcess([], api.EXIT_SKIPPED, "",
-                                           "error: skipped: too early - next sync allowed in 9 s\n")
-        with mock.patch("subprocess.run", return_value=done) as run:
-            r = api.sync()
-        self.assertIn("--background", run.call_args.args[0])
+        ratelimit.record_attempt({})  # just tried: the next one is too early
+        r = api.sync()
         self.assertTrue(r.skipped)
         self.assertFalse(r.ok)
-        self.assertEqual(r.message, "skipped: too early - next sync allowed in 9 s")
+        self.assertTrue(r.message.startswith("skipped: too early"), r.message)
+
+    def test_background_sync_never_signs_in(self):
+        ratelimit.record_failure({}, "iCloud login needed", auth=True)
+        r = api.sync(force=True)
+        self.assertTrue(r.skipped)
+        self.assertIn("login needed", r.message)
 
 
 if __name__ == "__main__":

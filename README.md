@@ -142,8 +142,8 @@ shared with you are not yet.
 ## Building on icp
 
 Frontends (desktop apps, tray icons, launchers) can use the Python API in `icp.api` instead of
-parsing `icp` output. It's offline and read-only like `icp show`; `sync()` runs `icp sync` in a
-child process, so pacing and locking are unchanged. Sign-in stays in the terminal.
+parsing `icp` output. It's offline and read-only like `icp show`; `sync()` runs the same sync as
+`icp sync`, so pacing and locking are unchanged. Sign-in stays in the terminal.
 
 ```python
 from icp import api
