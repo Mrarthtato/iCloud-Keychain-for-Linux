@@ -5,6 +5,8 @@ stored. Only the resulting tokens are persisted, encrypted.
 
 Commands: login, show, sync, logout. `show` also folds in Hide My Email aliases.
 """
+from __future__ import annotations
+
 import argparse
 import base64
 import dataclasses
